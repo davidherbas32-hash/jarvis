@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ArcReactor from "./components/ArcReactor";
 import ChatMessage from "./components/ChatMessage";
 import MicButton from "./components/MicButton";
+import { apiUrl, getApiBaseUrl, setApiBaseUrl } from "./config";
 import type {
   ChatMessageData,
   ChatRequestBody,
@@ -48,6 +49,9 @@ export default function App() {
   const [isListening, setIsListening] = useState(false);
   const [healthStatus, setHealthStatus] = useState<HealthStatus>("checking");
   const [isMuted, setIsMuted] = useState<boolean>(loadMutedPreference);
+  const [showSettings, setShowSettings] = useState(false);
+  const [apiBase, setApiBase] = useState<string>(getApiBaseUrl);
+  const [serverUrlInput, setServerUrlInput] = useState<string>(apiBase);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -56,8 +60,9 @@ export default function App() {
     let cancelled = false;
 
     async function checkHealth() {
+      setHealthStatus("checking");
       try {
-        const res = await fetch("/api/health");
+        const res = await fetch(apiUrl("/api/health"));
         if (!res.ok) throw new Error("unhealthy");
         const data: HealthResponseBody = await res.json();
         if (!cancelled) {
@@ -74,7 +79,7 @@ export default function App() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, []);
+  }, [apiBase]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -100,7 +105,7 @@ export default function App() {
 
     try {
       const body: ChatRequestBody = { message: trimmed, history };
-      const res = await fetch("/api/chat", {
+      const res = await fetch(apiUrl("/api/chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -154,6 +159,18 @@ export default function App() {
           <button
             type="button"
             className="icon-toggle"
+            onClick={() => {
+              setServerUrlInput(apiBase);
+              setShowSettings((s) => !s);
+            }}
+            aria-pressed={showSettings}
+            title="Jarvis server settings"
+          >
+            ⚙
+          </button>
+          <button
+            type="button"
+            className="icon-toggle"
             onClick={() => setIsMuted((m) => !m)}
             aria-pressed={isMuted}
             title={isMuted ? "Unmute voice replies" : "Mute voice replies"}
@@ -168,6 +185,34 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {showSettings && (
+        <form
+          className="settings-panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setApiBaseUrl(serverUrlInput);
+            setApiBase(serverUrlInput.trim().replace(/\/+$/, ""));
+            setShowSettings(false);
+          }}
+        >
+          <label htmlFor="server-url">Jarvis server URL</label>
+          <div className="settings-panel__row">
+            <input
+              id="server-url"
+              type="text"
+              placeholder="Leave blank to use this page's own server"
+              value={serverUrlInput}
+              onChange={(e) => setServerUrlInput(e.target.value)}
+            />
+            <button type="submit">Save</button>
+          </div>
+          <p className="settings-panel__hint">
+            Only needed on the mobile/desktop app when Jarvis's server runs on
+            a different machine, e.g. http://192.168.1.10:8787
+          </p>
+        </form>
+      )}
 
       <main className="chat">
         <div className="chat__messages">

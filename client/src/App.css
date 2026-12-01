@@ -127,6 +127,60 @@ body {
   box-shadow: 0 0 8px #ffd24f;
 }
 
+.settings-panel {
+  border: 1px solid var(--cyan-dim);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.settings-panel label {
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.settings-panel__row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.settings-panel__row input {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--cyan-dim);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  padding: 0.5rem 0.65rem;
+}
+
+.settings-panel__row input:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 10px -2px var(--cyan-glow);
+}
+
+.settings-panel__row button {
+  background: var(--cyan-dim);
+  border: none;
+  border-radius: 8px;
+  color: #04131a;
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+
+.settings-panel__hint {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}
+
 /* Arc reactor */
 .arc-reactor {
   position: relative;
