@@ -60,6 +60,34 @@ npm run build
 
 Compila `server/` (TypeScript → `server/dist`) y `client/` (Vite → `client/dist`).
 
+## App de Android (Capacitor)
+
+El cliente también se empaqueta como app nativa de Android con
+[Capacitor](https://capacitorjs.com/), en `client/android/`. A diferencia del
+build web/PWA/Electron, la app de Android no tiene un backend same-origin: es
+un cliente ligero que guarda la URL de un servidor Jarvis accesible por red
+(PC, servidor en casa, VPS) usando el mismo panel de ajustes "⚙" que ya existe
+en la web, que persiste la URL en `localStorage` (ver `client/src/config.ts`).
+
+```bash
+cd client
+npm run build
+npx cap sync android
+```
+
+Luego abre `client/android/` en Android Studio, o genera el APK de debug
+directamente con Gradle (requiere el Android SDK instalado):
+
+```bash
+cd client/android
+./gradlew assembleDebug
+```
+
+En el primer arranque de la app, abre el panel "⚙" e introduce la dirección
+de tu servidor Jarvis (por ejemplo `http://192.168.1.10:8787`). La entrada de
+voz (micrófono) puede no estar disponible en el WebView de Android aunque
+funcione en Chrome de escritorio; el botón se deshabilita solo en ese caso.
+
 ## Notas de seguridad
 
 - La ejecución de código (`run_code`) está limitada a JavaScript en una sandbox
@@ -67,3 +95,8 @@ Compila `server/` (TypeScript → `server/dist`) y `client/` (Vite → `client/d
   no ejecuta código arbitrario del sistema.
 - Ningún sub-agente inventa resultados cuando no tiene una fuente real: si una
   API no está disponible o no hay clave configurada, responde indicándolo.
+- La app de Android permite tráfico HTTP sin cifrar (`usesCleartextTraffic`)
+  porque el caso típico es un servidor Jarvis self-hosted en la LAN sin TLS
+  (p. ej. `http://192.168.x.x:8787`); es un tradeoff aceptado para ese
+  escenario, ya que el host lo escribe explícitamente el usuario en el panel
+  de ajustes y no es descubierto automáticamente.
