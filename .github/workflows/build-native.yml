@@ -6,6 +6,9 @@ on:
     branches: [main]
     tags: ["v*"]
 
+permissions:
+  contents: write
+
 jobs:
   desktop:
     strategy:
@@ -63,3 +66,29 @@ jobs:
         with:
           name: jarvis-android-debug
           path: client/android/app/build/outputs/apk/debug/*.apk
+
+  # Publishes every build to one rolling GitHub Release instead of CI
+  # artifacts, so there's a single stable, obvious download link/button
+  # rather than needing to dig through a workflow run's Artifacts section.
+  release:
+    needs: [desktop, android]
+    if: always() && contains(needs.*.result, 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect installers into one flat folder
+        run: |
+          mkdir -p release-files
+          find artifacts -type f \( -name "*.AppImage" -o -name "*.exe" -o -name "*.dmg" -o -name "*.apk" \) -exec cp {} release-files/ \;
+          ls -la release-files
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: "Jarvis — last automated build"
+          body: |
+            Automated build from commit ${{ github.sha }} on branch ${{ github.ref_name }}.
+            Unsigned/debug builds for testing — expect OS "unknown publisher" warnings on install.
+          prerelease: true
+          files: release-files/*
