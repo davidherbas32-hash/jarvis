@@ -7,8 +7,10 @@ y voz (entrada y salida).
 ## Arquitectura
 
 - **`server/`** — backend en Node.js + TypeScript + Express.
-  - `src/orchestrator.ts` — el agente Jarvis: usa la API de Claude (Anthropic SDK)
-    con *tool use* para decidir si responde directo o delega en un sub-agente.
+  - `src/orchestrator.ts` — el agente Jarvis: usa la API de Google Gemini
+    (`@google/genai`, modelo `gemini-flash-latest`) con *function calling* para
+    decidir si responde directo o delega en un sub-agente. Gemini tiene un nivel
+    gratuito sin tarjeta de crédito, a diferencia de la API de Anthropic.
   - `src/agents/` — sub-agentes especializados que el orquestador puede invocar:
     - `webSearch.ts` — búsqueda web (DuckDuckGo Instant Answer, sin API key).
     - `code.ts` — ejecución de JavaScript en una sandbox (`vm` de Node, con timeout).
@@ -25,7 +27,7 @@ El contrato entre ambos está documentado en [`API_CONTRACT.md`](./API_CONTRACT.
 ## Requisitos
 
 - Node.js 18+
-- Una API key de Anthropic (Claude) — https://console.anthropic.com/
+- Una API key de Google Gemini (gratis, sin tarjeta) — https://aistudio.google.com/apikey
 
 ## Puesta en marcha
 
@@ -37,7 +39,8 @@ npm install
 cp server/.env.example server/.env
 ```
 
-Edita `server/.env` y coloca tu `ANTHROPIC_API_KEY`.
+Edita `server/.env` y coloca tu `GEMINI_API_KEY` (sacala gratis en
+https://aistudio.google.com/apikey, no pide tarjeta).
 
 En dos terminales:
 
@@ -69,8 +72,9 @@ desplegar el `Dockerfile` de este repo en [Render](https://render.com):
 
 1. En Render: **New +** → **Blueprint**, conecta este repositorio de GitHub.
    Render detecta `render.yaml` automáticamente.
-2. Al crear el servicio te va a pedir la variable `ANTHROPIC_API_KEY` —
-   pégala ahí (nunca la compartas en un chat ni la subas al repo).
+2. Al crear el servicio te va a pedir la variable `GEMINI_API_KEY` (sacala
+   gratis, sin tarjeta, en https://aistudio.google.com/apikey) — pégala ahí
+   (nunca la compartas en un chat ni la subas al repo).
 3. Cuando termine el deploy, Render te da una URL pública tipo
    `https://jarvis-xxxx.onrender.com`.
 4. En la app de Android (o en el navegador), abre el panel "⚙" y pega esa URL.

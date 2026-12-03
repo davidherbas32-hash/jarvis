@@ -1,13 +1,13 @@
-import Anthropic from "@anthropic-ai/sdk";
-import type { MessageParam, Tool, ToolUseBlock } from "@anthropic-ai/sdk/resources/messages";
+import { GoogleGenAI } from "@google/genai";
+import type { Content, FunctionCall, FunctionDeclaration, Part } from "@google/genai";
 import { webSearch } from "./agents/webSearch";
 import { runCode } from "./agents/code";
 import { weatherNews } from "./agents/weatherNews";
 import { memoryTool } from "./agents/memory";
 
-// Picked as a known-good, real Anthropic model id (per task instructions,
-// prefer the 5.5 id but fall back to this if unavailable for the account).
-const MODEL = "claude-sonnet-4-5-20250929";
+// "-latest" aliases always resolve to Google's current flash model, so this
+// doesn't need updating as Gemini versions roll forward.
+const MODEL = "gemini-flash-latest";
 
 const MAX_TOOL_LOOPS = 4;
 
@@ -38,12 +38,12 @@ export interface OrchestratorResult {
   steps: OrchestratorStep[];
 }
 
-const TOOLS: Tool[] = [
+const TOOLS: FunctionDeclaration[] = [
   {
     name: "web_search",
     description:
       "Search the web for a piece of information (facts, definitions, current topics). Returns a brief summary, or an explanation if no result was found. Does not fabricate results.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         query: { type: "string", description: "The search query." },
@@ -55,7 +55,7 @@ const TOOLS: Tool[] = [
     name: "run_code",
     description:
       "Execute a short code snippet in a restricted sandbox and return its output. Only JavaScript is actually executed; other languages return an explanatory message instead.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         code: { type: "string", description: "The source code to execute." },
@@ -71,7 +71,7 @@ const TOOLS: Tool[] = [
     name: "weather_news",
     description:
       "Look up current weather for a city, or (if asked for news) explain that live news is not yet available.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         query: {
@@ -86,7 +86,7 @@ const TOOLS: Tool[] = [
     name: "memory",
     description:
       "Remember a fact for later, or recall a previously remembered fact. Use action 'remember' with key and value to store, or 'recall' with an optional key to retrieve (omit key to list everything remembered).",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         action: { type: "string", enum: ["remember", "recall"] },
@@ -108,10 +108,10 @@ const TOOL_NAME_TO_AGENT_USED: Record<string, OrchestratorResult["agentUsed"]> =
   memory: "memory",
 };
 
-async function dispatchTool(block: ToolUseBlock): Promise<{ summary: string; output: string }> {
-  const input = (block.input ?? {}) as Record<string, unknown>;
+async function dispatchTool(call: FunctionCall): Promise<{ summary: string; output: string }> {
+  const input = (call.args ?? {}) as Record<string, unknown>;
 
-  switch (block.name) {
+  switch (call.name) {
     case "web_search": {
       const query = String(input.query ?? "");
       const output = await webSearch(query);
@@ -139,7 +139,7 @@ async function dispatchTool(block: ToolUseBlock): Promise<{ summary: string; out
       };
     }
     default:
-      return { summary: `Unknown tool "${block.name}".`, output: `Unknown tool: ${block.name}` };
+      return { summary: `Unknown tool "${call.name}".`, output: `Unknown tool: ${call.name}` };
   }
 }
 
@@ -147,66 +147,67 @@ export async function runOrchestrator(
   message: string,
   history: ChatHistoryMessage[]
 ): Promise<OrchestratorResult> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error(
-      "ANTHROPIC_API_KEY is not configured on the server. Set it in server/.env to enable Jarvis."
+      "GEMINI_API_KEY is not configured on the server. Set it in server/.env to enable Jarvis."
     );
   }
 
-  const client = new Anthropic({ apiKey });
+  const ai = new GoogleGenAI({ apiKey });
 
-  const messages: MessageParam[] = [
-    ...history.map((h) => ({ role: h.role, content: h.content }) as MessageParam),
-    { role: "user", content: message },
+  const contents: Content[] = [
+    ...history.map(
+      (h): Content => ({
+        role: h.role === "assistant" ? "model" : "user",
+        parts: [{ text: h.content }],
+      })
+    ),
+    { role: "user", parts: [{ text: message }] },
   ];
 
   const steps: OrchestratorStep[] = [];
   let agentUsed: OrchestratorResult["agentUsed"] = "orchestrator";
 
   for (let i = 0; i < MAX_TOOL_LOOPS; i++) {
-    const response = await client.messages.create({
+    const response = await ai.models.generateContent({
       model: MODEL,
-      max_tokens: 1024,
-      system: SYSTEM_PROMPT,
-      tools: TOOLS,
-      messages,
+      contents,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        tools: [{ functionDeclarations: TOOLS }],
+      },
     });
 
-    const toolUseBlocks = response.content.filter(
-      (block): block is ToolUseBlock => block.type === "tool_use"
-    );
+    const functionCalls = response.functionCalls ?? [];
 
-    if (toolUseBlocks.length === 0) {
-      const textBlock = response.content.find((block) => block.type === "text");
-      const reply = textBlock && textBlock.type === "text" ? textBlock.text : "";
-      return { reply, agentUsed, steps };
+    if (functionCalls.length === 0) {
+      return { reply: response.text ?? "", agentUsed, steps };
     }
 
-    messages.push({ role: "assistant", content: response.content });
+    const modelContent = response.candidates?.[0]?.content;
+    contents.push(modelContent ?? { role: "model", parts: functionCalls.map((fc) => ({ functionCall: fc })) });
 
-    const toolResults = [];
-    for (const block of toolUseBlocks) {
-      const mapped = TOOL_NAME_TO_AGENT_USED[block.name];
+    const responseParts: Part[] = [];
+    for (const call of functionCalls) {
+      const mapped = call.name ? TOOL_NAME_TO_AGENT_USED[call.name] : undefined;
       if (mapped) {
         agentUsed = mapped;
       }
-      const { summary, output } = await dispatchTool(block);
-      steps.push({ agent: mapped ?? block.name, summary });
-      toolResults.push({
-        type: "tool_result" as const,
-        tool_use_id: block.id,
-        content: output,
+      const { summary, output } = await dispatchTool(call);
+      steps.push({ agent: mapped ?? call.name ?? "unknown", summary });
+      responseParts.push({
+        functionResponse: { id: call.id, name: call.name, response: { output } },
       });
     }
 
-    messages.push({ role: "user", content: toolResults });
+    contents.push({ role: "user", parts: responseParts });
 
     if (i === MAX_TOOL_LOOPS - 1) {
       return {
         reply:
           "I've gathered some information but reached my step limit before finishing my reasoning. Here's what I found so far: " +
-          toolResults.map((r) => r.content).join(" "),
+          responseParts.map((p) => p.functionResponse?.response?.output).join(" "),
         agentUsed,
         steps,
       };
