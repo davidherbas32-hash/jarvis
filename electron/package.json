@@ -1,0 +1,49 @@
+{
+  "name": "jarvis-electron",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Jarvis desktop app packaging (Electron)",
+  "author": "Jarvis",
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "ELECTRON_IS_DEV=1 electron .",
+    "bundle:server": "esbuild ../server/src/index.ts --bundle --platform=node --target=node18 --format=cjs --outfile=../server/dist-bundle/index.js --external:electron",
+    "prebuild": "npm run bundle:server && npm run build -w client",
+    "build": "electron-builder",
+    "build:linux": "npm run prebuild && electron-builder --linux",
+    "build:win": "npm run prebuild && electron-builder --win",
+    "build:mac": "npm run prebuild && electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "com.jarvis.assistant",
+    "productName": "Jarvis",
+    "publish": null,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "../server/dist-bundle", "to": "server/dist" },
+      { "from": "../client/dist", "to": "client/dist" }
+    ],
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    }
+  }
+}
