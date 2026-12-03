@@ -1,0 +1,65 @@
+name: Build native packages
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+            artifact: electron/release/*.AppImage
+          - os: windows-latest
+            target: win
+            artifact: electron/release/*.exe
+          - os: macos-latest
+            target: mac
+            artifact: electron/release/*.dmg
+    runs-on: ${{ matrix.os }}
+    env:
+      # No code-signing certificate is configured, so skip auto-discovery
+      # rather than have electron-builder fail looking for one.
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build:${{ matrix.target }} -w electron
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-desktop-${{ matrix.target }}
+          path: ${{ matrix.artifact }}
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build web client
+        run: |
+          npm ci
+          npm run build -w client
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+        working-directory: client
+      - name: Assemble debug APK
+        run: ./gradlew assembleDebug
+        working-directory: client/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-android-debug
+          path: client/android/app/build/outputs/apk/debug/*.apk
