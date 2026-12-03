@@ -60,6 +60,27 @@ npm run build
 
 Compila `server/` (TypeScript → `server/dist`) y `client/` (Vite → `client/dist`).
 
+## Desplegar en la nube (URL pública para la app de Android)
+
+La app de Android no puede correr el backend en el teléfono, así que necesita
+un servidor Jarvis con una dirección a la que el celular llegue. La forma más
+simple de tener esa dirección desde cualquier lugar (no solo tu WiFi) es
+desplegar el `Dockerfile` de este repo en [Render](https://render.com):
+
+1. En Render: **New +** → **Blueprint**, conecta este repositorio de GitHub.
+   Render detecta `render.yaml` automáticamente.
+2. Al crear el servicio te va a pedir la variable `ANTHROPIC_API_KEY` —
+   pégala ahí (nunca la compartas en un chat ni la subas al repo).
+3. Cuando termine el deploy, Render te da una URL pública tipo
+   `https://jarvis-xxxx.onrender.com`.
+4. En la app de Android (o en el navegador), abre el panel "⚙" y pega esa URL.
+
+El Dockerfile empaqueta el servidor con `esbuild` (el mismo enfoque que usa el
+build de Electron) y sirve el cliente ya compilado desde el mismo origen, así
+que esa misma URL también funciona como la versión web/PWA de Jarvis. El plan
+gratis de Render "duerme" el servicio tras inactividad — el primer mensaje
+después de un rato puede tardar ~30-60s mientras despierta.
+
 ## App de Android (Capacitor)
 
 El cliente también se empaqueta como app nativa de Android con

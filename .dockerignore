@@ -1,0 +1,9 @@
+node_modules
+**/node_modules
+.git
+client/android
+client/dist
+server/dist
+server/dist-bundle
+electron/release
+*.log
