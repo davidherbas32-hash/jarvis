@@ -5,9 +5,10 @@ import { runCode } from "./agents/code";
 import { weatherNews } from "./agents/weatherNews";
 import { memoryTool } from "./agents/memory";
 
-// "-latest" aliases always resolve to Google's current flash model, so this
-// doesn't need updating as Gemini versions roll forward.
-const MODEL = "gemini-flash-latest";
+// Picked over gemini-3.8-flash after live testing: the bigger flash model
+// returned 503 "high demand" on this free-tier key on every attempt, while
+// this lite model answered immediately and still supports function calling.
+const MODEL = "gemini-3.1-flash-lite";
 
 const MAX_TOOL_LOOPS = 4;
 
@@ -176,6 +177,9 @@ export async function runOrchestrator(
       config: {
         systemInstruction: SYSTEM_PROMPT,
         tools: [{ functionDeclarations: TOOLS }],
+        // Without a cap, this model's extended "thinking" can run for a long
+        // time even on simple turns; Jarvis's replies don't need that depth.
+        thinkingConfig: { thinkingBudget: 0 },
       },
     });
 
